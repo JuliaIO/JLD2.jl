@@ -298,6 +298,20 @@ end
     @test load(fn, "x") isa Vector{Vector}
 end
 
+# Alpha-equivalent types with distinct `TypeVar`s can share an `objectid`
+@testset "Alpha-equivalent UnionAlls in one file" begin
+    fn = joinpath(mktempdir(), "test.jld2")
+
+    U = Vector{T} where T
+    jldsave(fn; U, vec = Vector{U}(), types = Any[Vector{T} where T, Vector{T} where T])
+    u, vec, types = jldopen(fn, "r") do f
+        f["U"], f["vec"], f["types"]
+    end
+    @test u === Vector
+    @test vec isa Vector{Vector}
+    @test all(t -> t === Vector, types)
+end
+
 
 
 # Test for Issue #247

@@ -196,7 +196,8 @@ get_tracked(::JLDWriteSession{Union{}}, data) = UNDEFINED_ADDRESS
 function get_tracked(wsession::JLDWriteSession, data)
     !ismutabletype(typeof(data)) && return UNDEFINED_ADDRESS
     offset, wref = get(wsession.h5offset, objectid(data), (UNDEFINED_ADDRESS, WeakRef(nothing)))
-    isnothing(wref.value) && return UNDEFINED_ADDRESS
+    # `objectid` is a hash: distinct objects may share it
+    wref.value === data || return UNDEFINED_ADDRESS
     return offset
 end
 """
