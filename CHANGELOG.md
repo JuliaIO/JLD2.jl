@@ -1,3 +1,6 @@
+## 0.6.8
+ - Fix loading `UnionAll`s on Julia versions where `UnionAll` has hidden fields
+
 ## 0.6.7
  - Improve performance of the `Shuffle` filter
 
