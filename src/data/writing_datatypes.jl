@@ -571,6 +571,14 @@ function h5convert!(out::Pointers,
     h5convert!(out+odr_sizeof(RelOffset), RelOffset, f, x.body, f.datatype_wsession)
 end
 
+# `UnionAll` may have fields hidden from reflection, so it cannot be built with `new`.
+function jlconvert(::MappedRepr{UnionAll,UnionAllODR}, f::JLDFile,
+                   ptr::Ptr, header_offset::RelOffset)
+    var = jlconvert(ReadRepresentation(TypeVar, RelOffset), f, ptr, NULL_REFERENCE)::TypeVar
+    body = jlconvert(ReadRepresentation(Any, RelOffset), f, ptr+odr_sizeof(RelOffset), NULL_REFERENCE)
+    UnionAll(var, body)
+end
+
 
 
 # The following two definitions are borrowed from BSON.
