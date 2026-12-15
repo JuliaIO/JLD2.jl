@@ -66,3 +66,20 @@ end
         @test load(fn, "c")  == [(0x12, 3f0), (0xff, 0f0)]
     end
 end
+
+@testset "Nested HDF5 compound member offsets" begin
+    byte = JLD2.FixedPointDatatype(1, false)
+    # Member offsets are relative to their own compound, including any padding.
+    inner = JLD2.CompoundDatatype(4, [:x, :y], [0, 2], [byte, byte])
+    outer = JLD2.CompoundDatatype(8, [:point, :tag], [1, 6], [inner, byte])
+    records = NTuple{8,UInt8}[(0, 1, 0, 2, 0, 0, 3, 0), (0, 4, 0, 5, 0, 0, 6, 0)]
+    mktempdir() do dir
+        path = joinpath(dir, "compound.h5")
+        jldopen(path, "w") do f
+            JLD2.write_dataset(JLD2.create_dataset(f, "records", outer), records)
+        end
+        jldopen(path, "r") do f
+            @test f["records"] == [(point=(x=1, y=2), tag=3), (point=(x=4, y=5), tag=6)]
+        end
+    end
+end
