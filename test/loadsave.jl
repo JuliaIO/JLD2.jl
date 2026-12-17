@@ -265,6 +265,53 @@ struct UA2{T}; y::T; end
     @test u3 == U3[UA1(1), UA2(2.0), 3, UA1("4")]
 end
 
+# Issue #751
+struct UnionAllField
+    t::UnionAll
+end
+@testset "UnionAll reconstruction" begin
+    fn = joinpath(mktempdir(), "test.jld2")
+
+    for U in (Vector{T} where T,
+              Array{T,N} where {T<:Real, N},
+              Pair{K,V} where {K, V<:Vector{K}},
+              Tuple{Vararg{Int, N}} where N,
+              Union{UA1, UA2{T} where T<:Integer, Int})
+        jldsave(fn; U)
+        u = load(fn, "U")
+        @test u == U
+        @test !Base.has_free_typevars(u)
+
+        jldsave(fn; vec = Vector{U}())
+        vec = load(fn, "vec")
+        @test vec isa Vector{U}
+        @test isempty(vec)
+    end
+
+    # Inline UnionAll field of an immutable struct
+    jldsave(fn; field = UnionAllField(Vector{T} where T))
+    @test load(fn, "field").t === Vector
+
+    # Issue #751 reproducer
+    x = Vector{Vector{T} where T}()
+    jldsave(fn; x)
+    @test load(fn, "x") isa Vector{Vector}
+end
+
+# Alpha-equivalent types with distinct `TypeVar`s can share an `objectid`
+@testset "Alpha-equivalent UnionAlls in one file" begin
+    fn = joinpath(mktempdir(), "test.jld2")
+
+    U = Vector{T} where T
+    jldsave(fn; U, vec = Vector{U}(), types = Any[Vector{T} where T, Vector{T} where T])
+    u, vec, types = jldopen(fn, "r") do f
+        f["U"], f["vec"], f["types"]
+    end
+    @test u === Vector
+    @test vec isa Vector{Vector}
+    @test all(t -> t === Vector, types)
+end
+
 
 
 # Test for Issue #247
