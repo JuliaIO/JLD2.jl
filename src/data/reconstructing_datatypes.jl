@@ -602,21 +602,26 @@ function reconstruct_odr(f::JLDFile, dt::CompoundDatatype,
     types = []
     h5types = []
     offsets = Int[]
-    offset = 0
+    previous_end = 0
     for (k,typeref) in field_datatypes
         i = findfirst(==(Symbol(k)), dt.names)
         if typeref != NULL_REFERENCE
             dtrr = jltype(f, f.datatype_locations[typeref])
         elseif !isnothing(i)
-            offset == dt.offsets[i] || throw(InternalError("Field offsets were incorrectly mapped."))
             dtrr = jltype(f, dt.members[i])
         else
             throw(InternalError("Field $k not found in datatype"))
         end
+        # HDF5 members can have padding or appear out of byte order. Only
+        # Julia fields without a stored member inherit the previous end.
+        offset = isnothing(i) ? previous_end : dt.offsets[i]
+        field_size = odr_sizeof(dtrr)
+        0 <= offset <= Int(dt.size) - field_size ||
+            throw(InvalidDataException("Field $k extends outside the compound datatype"))
         push!(types, julia_repr(dtrr))
         push!(h5types, file_repr(dtrr))
         push!(offsets, offset)
-        offset += odr_sizeof(dtrr)
+        previous_end = offset + field_size
     end
     OnDiskRepresentation{(offsets...,), Tuple{types...}, Tuple{h5types...},Int(dt.size)}
 end
