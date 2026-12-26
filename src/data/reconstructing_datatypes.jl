@@ -667,7 +667,7 @@ jlconvert(::ReadRepresentation{T, S}, f::JLDFile, ptr::Ptr, header_offset::RelOf
 
     if ismutabletype(T)
         blk = quote
-            obj = $(Expr(:new, T))
+            obj = newstruct($T)::$T
             track_weakref_if_untracked!(f, header_offset, obj)
         end
         for i = 1:length(types)
