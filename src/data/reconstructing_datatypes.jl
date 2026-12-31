@@ -195,7 +195,15 @@ will have a matching memory layout without first inspecting the memory layout.
             if !haskey(dtnames, fn[i])
                 hard_failure && throw(TypeMappingException())
                 @warn("saved type $T is missing field $(fn[i]) in workspace type; reconstructing")
-                return reconstruct_compound(f, string(T), dt, field_datatypes)
+                rr, canonical = reconstruct_compound(f, string(T), dt, field_datatypes)
+                R = julia_repr(rr)
+                signature = Tuple{Type{T}, R}
+                if ismutabletype(T) && R <: ReconstructedMutable &&
+                    hasmethod(rconvert, signature) &&
+                    which(rconvert, signature) !== which(rconvert, Tuple{Any, Any})
+                    return MappedRepr{T, ReconstructedConversion{R, file_repr(rr)}}(), false
+                end
+                return rr, canonical
             end
 
             dtindex = dtnames[fn[i]]
@@ -654,6 +662,24 @@ function jlconvert(::MappedRepr{T,S}, f::JLDFile, ptr::Ptr, header_offset::RelOf
         end
     end
     return T(res)
+end
+
+# A reconstructed value may have an explicit rconvert to the workspace type.
+# Return the actual converted object, as for references to reconstructed values.
+struct ReconstructedConversion{R,ODR} end
+
+odr_sizeof(::Type{ReconstructedConversion{R,ODR}}) where {R,ODR} = odr_sizeof(ODR)::Int
+
+jlconvert_canbeuninitialized(::MappedRepr{T,ReconstructedConversion{R,ODR}}) where {T,R,ODR} =
+    jlconvert_canbeuninitialized(MappedRepr{R,ODR}())
+jlconvert_isinitialized(::MappedRepr{T,ReconstructedConversion{R,ODR}}, ptr::Ptr) where {T,R,ODR} =
+    jlconvert_isinitialized(MappedRepr{R,ODR}(), ptr)
+
+function jlconvert(::MappedRepr{T,ReconstructedConversion{R,ODR}},
+                   f::JLDFile, ptr::Ptr, header_offset::RelOffset) where {T,R,ODR}
+    v = rconvert(T, jlconvert(MappedRepr{R,ODR}(), f, ptr, header_offset))::T
+    track_weakref!(f, header_offset, v)
+    return v
 end
 
 jlconvert(::ReadRepresentation{T, S}, f::JLDFile, ptr::Ptr, header_offset::RelOffset) where {T,S} =
